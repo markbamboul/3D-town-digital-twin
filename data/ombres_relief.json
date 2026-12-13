@@ -1,0 +1,79 @@
+{
+  "scope": "bassin",
+  "label": "Bassin H\u00f4pitaux-Neufs \u00b7 Jougne \u00b7 M\u00e9tabief (~8x8 km)",
+  "bounds": [
+    [
+      6.325,
+      46.742
+    ],
+    [
+      6.428,
+      46.812
+    ]
+  ],
+  "scenarios": {
+    "hiver_matin": {
+      "file": "./data/shadow_hiver_matin.png",
+      "doy": 355,
+      "hour": 9.5,
+      "alt": 12.0,
+      "az": 145.2
+    },
+    "hiver_midi": {
+      "file": "./data/shadow_hiver_midi.png",
+      "doy": 355,
+      "hour": 12.5,
+      "alt": 19.5,
+      "az": 187.3
+    },
+    "hiver_soir": {
+      "file": "./data/shadow_hiver_soir.png",
+      "doy": 355,
+      "hour": 15.5,
+      "alt": 5.3,
+      "az": 227.0
+    },
+    "equinoxe_matin": {
+      "file": "./data/shadow_equinoxe_matin.png",
+      "doy": 80,
+      "hour": 9.5,
+      "alt": 32.6,
+      "az": 133.8
+    },
+    "equinoxe_midi": {
+      "file": "./data/shadow_equinoxe_midi.png",
+      "doy": 80,
+      "hour": 12.5,
+      "alt": 42.4,
+      "az": 190.2
+    },
+    "equinoxe_soir": {
+      "file": "./data/shadow_equinoxe_soir.png",
+      "doy": 80,
+      "hour": 16.5,
+      "alt": 14.9,
+      "az": 252.9
+    },
+    "ete_matin": {
+      "file": "./data/shadow_ete_matin.png",
+      "doy": 172,
+      "hour": 9.0,
+      "alt": 47.2,
+      "az": 107.2
+    },
+    "ete_midi": {
+      "file": "./data/shadow_ete_midi.png",
+      "doy": 172,
+      "hour": 12.5,
+      "alt": 65.9,
+      "az": 197.1
+    },
+    "ete_soir": {
+      "file": "./data/shadow_ete_soir.png",
+      "doy": 172,
+      "hour": 17.5,
+      "alt": 21.8,
+      "az": 281.5
+    }
+  }
+}

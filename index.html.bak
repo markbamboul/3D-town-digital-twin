@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jumeau Numérique 3D — Les Hôpitaux-Neufs · Tunnel de Jougne · Vallorbe</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { overflow: hidden; background: #0f172a; color: #f8fafc; }
+    #map { position: absolute; inset: 0; width: 100vw; height: 100vh; }
+    .panel {
+      position: absolute; top: 16px; left: 16px; width: 350px; z-index: 10;
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px; padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.25s ease;
+      max-height: calc(100vh - 32px); overflow-y: auto;
+    }
+    .panel.collapsed { transform: translateX(-375px); }
+    .toggle-btn {
+      position: absolute; top: 16px; left: 16px; z-index: 9;
+      background: rgba(15, 23, 42, 0.9); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.8rem;
+    }
+    .header-row { display: flex; justify-content: space-between; align-items: flex-start; }
+    h1 { font-size: 1.02rem; color: #38bdf8; }
+    .sub { font-size: 0.75rem; color: #94a3b8; margin-top: 2px; }
+    .group { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.15); }
+    .group h2 { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 8px; }
+    label { display: flex; align-items: center; gap: 9px; font-size: 0.82rem; margin-bottom: 7px; cursor: pointer; }
+    input[type="checkbox"] { accent-color: #38bdf8; width: 15px; height: 15px; flex-shrink: 0; }
+    .swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; flex-shrink: 0; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    button {
+      background: #1e293b; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 7px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer;
+    }
+    button:hover { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  </style>
+</head>
+<body>
+  <button class="toggle-btn" id="open-menu">☰ Menu</button>
+  <div id="map"></div>
+  <aside class="panel" id="sidebar">
+    <div class="header-row">
+      <div>
+        <h1>Corridor Transfrontalier · 3D</h1>
+        <div class="sub">IGN BD TOPO® · Cadastre · swisstopo</div>
+      </div>
+      <button id="close-menu" title="Masquer (H)">✕</button>
+    </div>
+
+    <div class="group">
+      <h2>Fond & Bâti FR / CH</h2>
+      <label><input type="checkbox" id="l-ortho" checked /> Orthophotos HD (IGN FR + swisstopo CH)</label>
+      <label><input type="checkbox" id="l-cadastre" checked /> Parcelles Cadastre (25307 / 25318)</label>
+      <label><input type="checkbox" id="l-buildings" checked /> Bâtiments 3D (BD TOPO + swisstopo)</label>
+      <label><input type="checkbox" id="l-roads" checked /> Réseau Routier (RN57 / Route 9)</label>
+    </div>
+
+    <div class="group">
+      <h2>Réseau Ferroviaire & Tunnels</h2>
+      <label><input type="checkbox" id="l-rail-active" checked /><span class="swatch" style="background:#ec4899;"></span>Réseau actif SNCF/CFF & Tunnel Mont-d’Or</label>
+      <label><input type="checkbox" id="l-rail-conifer" checked /><span class="swatch" style="background:#eab308;"></span>Train touristique Le Coni’fer</label>
+      <label><input type="checkbox" id="l-rail-hist" checked /><span class="swatch" style="background:#38bdf8;"></span>Ligne historique 1939 & Tunnel de Jougne</label>
+      <label><input type="checkbox" id="l-velo-existant" checked /><span class="swatch" style="background:#10b981;"></span>Vélo existant (FR &amp; Veloland CH)</label>
+      <label><input type="checkbox" id="l-cmv-a" /><span class="swatch" style="background:#a3e635;"></span>CycloMétaVal Var. A (Vieille Route & Plateau → Le Day)</label>
+      <label><input type="checkbox" id="l-cmv-b" /><span class="swatch" style="background:#2dd4bf;"></span>CycloMétaVal Var. B (Chemins Ruraux & Coteau → Le Day)</label>
+      <label><input type="checkbox" id="l-cmv-c" /><span class="swatch" style="background:#fbbf24;"></span>CycloMétaVal Var. C (Vallorbe Centre + Pont Viaduc → Le Day)</label>
+    </div>
+
+    <div class="group">
+      <h2>Points de vue</h2>
+      <div class="btns">
+        <button data-v="global">Corridor Local</button>
+        <button data-v="regional">Frasne–Neuchâtel–Lausanne</button>
+        <button data-v="village">Les Hôpitaux-Neufs</button>
+        <button data-v="conifer">Le Coni’fer / Fontaine Ronde</button>
+        <button data-v="tunnelJougne">Tunnel de Jougne (FR)</button>
+        <button data-v="montDor">Tunnel Mont-d’Or (FR↔CH)</button>
+        <button data-v="vallorbe">Gare de Vallorbe (CH)</button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+    const VIEWS = {
+      global:       { center: [6.365, 46.755], zoom: 11.7, pitch: 58, bearing: 145 },
+      regional:     { center: [6.520, 46.760], zoom: 9.8, pitch: 45, bearing: 120 },
+      village:      { center: [6.3736, 46.7772], zoom: 15.6, pitch: 62, bearing: 145 },
+      conifer:      { center: [6.363, 46.798], zoom: 14.3, pitch: 60, bearing: 150 },
+      tunnelJougne: { center: [6.394, 46.757], zoom: 14.8, pitch: 64, bearing: 148 },
+      montDor:      { center: [6.345, 46.735], zoom: 13.0, pitch: 62, bearing: 140 },
+      vallorbe:     { center: [6.3735, 46.7125], zoom: 15.0, pitch: 60, bearing: 160 }
+    };
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#0f172a" } }] },
+      ...VIEWS.global,
+      maxPitch: 85,
+      antialias: true
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+    map.on("load", () => {
+      // 1. Cross-border 3D Terrain
+      map.addSource("dem", {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 15
+      });
+      map.setTerrain({ source: "dem", exaggeration: 1.0 });
+
+      // 2a. Seamless Satellite Base (prevents white out-of-country border tiles)
+      map.addSource("esri-base", {
+        type: "raster",
+        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256
+      });
+      map.addLayer({ id: "esri-layer", type: "raster", source: "esri-base" });
+
+      // 2b. Official French IGN Orthophoto (20cm native JPEG, sharp over France)
+      map.addSource("ign-ortho", {
+        type: "raster",
+        tiles: ["https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"],
+        tileSize: 256,
+        maxzoom: 19,
+        bounds: [6.05, 46.72, 6.52, 46.98]
+      });
+      map.addLayer({ id: "ortho-layer", type: "raster", source: "ign-ortho" });
+
+      // 2c. Official Swiss swisstopo SWISSIMAGE (10cm native JPEG, strictly inside CH)
+      map.addSource("swisstopo-ortho", {
+        type: "raster",
+        tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg"],
+        tileSize: 256,
+        maxzoom: 19,
+        bounds: [6.355, 46.48, 7.00, 46.732]
+      });
+      map.addLayer({ id: "swissimage-layer", type: "raster", source: "swisstopo-ortho" });
+
+      map.addSource("swisstopo-ne", {
+        type: "raster",
+        tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg"],
+        tileSize: 256,
+        maxzoom: 19,
+        bounds: [6.49, 46.84, 7.00, 47.04]
+      });
+      map.addLayer({ id: "swissimage-ne-layer", type: "raster", source: "swisstopo-ne" });
+
+      // 3. French PCI Cadastre
+      map.addSource("cadastre-hn", { type: "geojson", data: "./data/cadastre_hopitaux_neufs.geojson" });
+      map.addSource("cadastre-jg", { type: "geojson", data: "./data/cadastre_jougne.geojson" });
+      map.addLayer({ id: "cad-hn-line", type: "line", source: "cadastre-hn", paint: { "line-color": "#facc15", "line-width": 1, "line-opacity": 0.6 } });
+      map.addLayer({ id: "cad-jg-line", type: "line", source: "cadastre-jg", paint: { "line-color": "#facc15", "line-width": 1, "line-opacity": 0.5 } });
+
+      // 4. Roads (French IGN BD TOPO + Official swisstopo swissTLM3D)
+      map.addSource("ign-routes", { type: "geojson", data: "./data/ign_routes.geojson" });
+      map.addSource("ch-data", { type: "geojson", data: "./data/swisstopo_vallorbe.geojson" });
+
+      map.addLayer({
+        id: "routes-fr-layer",
+        type: "line",
+        source: "ign-routes",
+        paint: {
+          "line-color": ["case", ["==", ["get", "numero"], "N57"], "#ef4444", "#cbd5e1"],
+          "line-width": ["case", ["==", ["get", "numero"], "N57"], 4.5, 1.8],
+          "line-opacity": 0.8
+        }
+      });
+      map.addLayer({
+        id: "routes-ch-layer",
+        type: "line",
+        source: "ch-data",
+        filter: ["==", ["get", "_layer"], "ch.swisstopo.swisstlm3d-strassen"],
+        paint: { "line-color": "#ef4444", "line-width": 3, "line-opacity": 0.8 }
+      });
+
+      // 5. Railways & Tunnels
+      map.addSource("rail-data", { type: "geojson", data: "./data/rail_historique_montdor.geojson" });
+      map.addSource("ign-rail", { type: "geojson", data: "./data/ign_voies_ferrees.geojson" });
+      map.addSource("ch-rail", { type: "geojson", data: "./data/swisstopo_rail.geojson" });
+      map.addLayer({ id: "rail-ch-active", type: "line", source: "ch-rail", paint: { "line-color": "#ec4899", "line-width": 6 } });
+
+      // 5a. Active SNCF/CFF Railways & Tunnel du Mont-d'Or (Official IGN + swisstopo)
+      map.addLayer({
+        id: "rail-ign-active",
+        type: "line",
+        source: "ign-rail",
+        filter: ["!=", ["get", "position_par_rapport_au_sol"], "-1"],
+        paint: { "line-color": "#ec4899", "line-width": 5.5 }
+      });
+      map.addLayer({
+        id: "rail-ign-tunnel",
+        type: "line",
+        source: "ign-rail",
+        filter: ["==", ["get", "position_par_rapport_au_sol"], "-1"],
+        paint: { "line-color": "#ec4899", "line-width": 5.5, "line-dasharray": [2.5, 1.5] }
+      });
+      map.addLayer({
+        id: "rail-ch-active",
+        type: "line",
+        source: "ch-rail",
+        paint: { "line-color": "#ec4899", "line-width": 5.5 }
+      });
+
+      // 5b. Tourist Railway Le Coni'fer (tagged railway=disused in OSM)
+      map.addLayer({
+        id: "rail-conifer",
+        type: "line",
+        source: "rail-data",
+        filter: ["==", ["get", "railway"], "disused"],
+        paint: { "line-color": "#eab308", "line-width": 6 }
+      });
+
+      // 5c. Historical 1939 dismantled line (tagged railway=abandoned: surface + Tunnel de Jougne)
+      map.addLayer({
+        id: "rail-hist-surface",
+        type: "line",
+        source: "rail-data",
+        filter: ["all", ["==", ["get", "railway"], "abandoned"], ["!", ["has", "tunnel"]]],
+        paint: { "line-color": "#38bdf8", "line-width": 5.5 }
+      });
+      map.addLayer({
+        id: "rail-tunnel-jougne",
+        type: "line",
+        source: "rail-data",
+        filter: ["all", ["==", ["get", "railway"], "abandoned"], ["has", "tunnel"]],
+        paint: { "line-color": "#f97316", "line-width": 7, "line-dasharray": [2, 1.5] }
+      });
+
+      // 5d. Existing Bicycle Network (IGN FR + Veloland CH)
+      map.addSource("velo-existant", { type: "geojson", data: "./data/velo_existant.geojson" });
+      map.addLayer({
+        id: "velo-existant-layer",
+        type: "line",
+        source: "velo-existant",
+        paint: { "line-color": "#10b981", "line-width": 4.5 }
+      });
+
+      // 5e. CycloMetaVal Alternatives -> Gare du Day
+      map.addSource("cyclometaval", { type: "geojson", data: "./data/cyclometaval_projet.geojson" });
+      map.addLayer({
+        id: "cyclometaval-var-a",
+        type: "line",
+        layout: { visibility: "none" },
+        source: "cyclometaval",
+        filter: ["==", ["get", "variant"], "A"],
+        paint: { "line-color": "#a3e635", "line-width": 6 }
+      });
+      map.addLayer({
+        id: "cyclometaval-var-b",
+        type: "line",
+        layout: { visibility: "none" },
+        source: "cyclometaval",
+        filter: ["==", ["get", "variant"], "B"],
+        paint: { "line-color": "#2dd4bf", "line-width": 5.5, "line-dasharray": [2.2, 1.2] }
+      });
+      map.addLayer({
+        id: "cyclometaval-var-c",
+        type: "line",
+        layout: { visibility: "none" },
+        source: "cyclometaval",
+        filter: ["==", ["get", "variant"], "C"],
+        paint: { "line-color": "#fbbf24", "line-width": 5, "line-dasharray": [1.2, 1.2] }
+      });
+
+      ["cyclometaval-var-a", "cyclometaval-var-b", "cyclometaval-var-c"].forEach(id => {
+        map.on("click", id, (e) => {
+          const props = e.features[0].properties;
+          new maplibregl.Popup()
+            .setLngLat(e.lngLat)
+            .setHTML(`<strong>${props.name}</strong><br>Distance estimée : ${props.distance_km} km`)
+            .addTo(map);
+        });
+        map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+        map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+      });
+
+      // 6. 3D Buildings (French IGN BD TOPO + Official swisstopo)
+      map.addSource("ign-bati", { type: "geojson", data: "./data/ign_batiments.geojson" });
+      map.addLayer({
+        id: "bati-fr-3d",
+        type: "fill-extrusion",
+        source: "ign-bati",
+        paint: {
+          "fill-extrusion-color": "#f1f5f9",
+          "fill-extrusion-height": ["coalesce", ["get", "hauteur"], 7],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.9
+        }
+      });
+      map.addLayer({
+        id: "bati-ch-3d",
+        type: "fill-extrusion",
+        source: "ch-data",
+        filter: ["==", ["get", "_layer"], "ch.swisstopo.vec25-gebaeude"],
+        paint: {
+          "fill-extrusion-color": "#e2e8f0",
+          "fill-extrusion-height": 8,
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.9
+        }
+      });
+
+      map.on("click", "cad-hn-line", (e) => {
+        if (!e.features.length) return;
+        const p = e.features[0].properties;
+        new maplibregl.Popup().setLngLat(e.lngLat)
+          .setHTML(`<strong>Parcelle ${p.section || ""} ${p.numero || ""}</strong><br>Contenance : ${p.contenance || "?"} m²`)
+          .addTo(map);
+      });
+
+      if (!map.getSource("velo-existant")) {
+        map.addSource("velo-existant", { type: "geojson", data: "./data/velo_existant.geojson" });
+        map.addLayer({ id: "velo-existant-layer", type: "line", source: "velo-existant", paint: { "line-color": "#10b981", "line-width": 4.5 } });
+      }
+      if (!map.getSource("cyclometaval")) {
+        map.addSource("cyclometaval", { type: "geojson", data: "./data/cyclometaval_projet.geojson" });
+        map.addLayer({ id: "cyclometaval-var-a", type: "line", source: "cyclometaval", layout: { visibility: "none" }, filter: ["==", ["get", "variant"], "A"], paint: { "line-color": "#a3e635", "line-width": 6 } });
+        map.addLayer({ id: "cyclometaval-var-b", type: "line", source: "cyclometaval", layout: { visibility: "none" }, filter: ["==", ["get", "variant"], "B"], paint: { "line-color": "#2dd4bf", "line-width": 5.5, "line-dasharray": [2.2, 1.2] } });
+        map.addLayer({ id: "cyclometaval-var-c", type: "line", source: "cyclometaval", layout: { visibility: "none" }, filter: ["==", ["get", "variant"], "C"], paint: { "line-color": "#fbbf24", "line-width": 5, "line-dasharray": [1.2, 1.2] } });
+        ["cyclometaval-var-a", "cyclometaval-var-b", "cyclometaval-var-c"].forEach(id => {
+          map.on("click", id, (e) => {
+            const pr = e.features[0].properties;
+            new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<strong>${pr.name}</strong><br>Distance estimée : ${pr.distance_km} km`).addTo(map);
+          });
+          map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+          map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+        });
+      }
+
+      const bindToggle = (id, layerIds) => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          const v = e.target.checked ? "visible" : "none";
+          layerIds.forEach((lid) => map.setLayoutProperty(lid, "visibility", v));
+        });
+      };
+      bindToggle("l-ortho", ["esri-layer", "ortho-layer", "swissimage-layer", "swissimage-ne-layer"]);
+      bindToggle("l-cadastre", ["cad-hn-line", "cad-jg-line"]);
+      bindToggle("l-buildings", ["bati-fr-3d", "bati-ch-3d"]);
+      bindToggle("l-roads", ["routes-fr-layer", "routes-ch-layer"]);
+      bindToggle("l-rail-active", ["rail-ign-active", "rail-ign-tunnel", "rail-ch-active"]);
+      bindToggle("l-rail-conifer", ["rail-conifer"]);
+      bindToggle("l-rail-hist", ["rail-hist-surface", "rail-tunnel-jougne"]);
+      bindToggle("l-velo-existant", ["velo-existant-layer"]);
+      bindToggle("l-cmv-a", ["cyclometaval-var-a"]);
+      bindToggle("l-cmv-b", ["cyclometaval-var-b"]);
+      bindToggle("l-cmv-c", ["cyclometaval-var-c"]);
+
+      document.querySelectorAll("button[data-v]").forEach((b) => {
+        b.addEventListener("click", () => map.flyTo({ ...VIEWS[b.dataset.v], duration: 1500 }));
+      });
+
+      const sidebar = document.getElementById("sidebar");
+      document.getElementById("close-menu").onclick = () => sidebar.classList.add("collapsed");
+      document.getElementById("open-menu").onclick = () => sidebar.classList.remove("collapsed");
+      window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "h") sidebar.classList.toggle("collapsed"); });
+    });
+  </script>
+</body>
+</html>

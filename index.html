@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jumeau Numérique 3D — Les Hôpitaux-Neufs · Tunnel de Jougne · Vallorbe</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { overflow: hidden; background: #0f172a; color: #f8fafc; }
+    #map { position: absolute; inset: 0; width: 100vw; height: 100vh; }
+    .panel {
+      position: absolute; top: 16px; left: 16px; width: 350px; z-index: 10;
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px; padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.25s ease;
+      max-height: calc(100vh - 32px); overflow-y: auto;
+    }
+    .panel.collapsed { transform: translateX(-375px); }
+    .toggle-btn {
+      position: absolute; top: 16px; left: 16px; z-index: 9;
+      background: rgba(15, 23, 42, 0.9); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.8rem;
+    }
+    .header-row { display: flex; justify-content: space-between; align-items: flex-start; }
+    h1 { font-size: 1.02rem; color: #38bdf8; }
+    .sub { font-size: 0.75rem; color: #94a3b8; margin-top: 2px; }
+    .group { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.15); }
+    .group h2 { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 8px; }
+    label { display: flex; align-items: center; gap: 9px; font-size: 0.82rem; margin-bottom: 7px; cursor: pointer; }
+    input[type="checkbox"] { accent-color: #38bdf8; width: 15px; height: 15px; flex-shrink: 0; }
+    .swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; flex-shrink: 0; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    button {
+      background: #1e293b; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 7px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer;
+    }
+    button:hover { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  
+  .maplibregl-popup-content {
+    background: rgba(15, 23, 42, 0.96) !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(56, 189, 248, 0.45) !important;
+    border-radius: 10px !important;
+    padding: 10px 13px !important;
+    font-family: system-ui, sans-serif !important;
+    font-size: 12.5px !important;
+    line-height: 1.45 !important;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45) !important;
+  }
+  .maplibregl-popup-content strong { color: #38bdf8 !important; }
+  .maplibregl-popup-close-button { color: #94a3b8 !important; font-size: 16px !important; padding: 4px 7px !important; }
+  .maplibregl-popup-tip { border-top-color: rgba(15, 23, 42, 0.96) !important; border-bottom-color: rgba(15, 23, 42, 0.96) !important; }
+
+  details.layer-tree {
+    margin: 8px 0;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.45);
+    overflow: hidden;
+  }
+  details.layer-tree > summary {
+    cursor: pointer;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #38bdf8;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+  }
+  details.layer-tree > summary::-webkit-details-marker { display: none; }
+  details.layer-tree > summary::after {
+    content: "▸";
+    font-size: 11px;
+    color: #94a3b8;
+    transition: transform 0.18s ease;
+  }
+  details.layer-tree[open] > summary::after { transform: rotate(90deg); }
+  .tree-branch {
+    padding: 4px 8px 8px 14px;
+    border-left: 1px solid rgba(56, 189, 248, 0.30);
+    margin-left: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .tree-sub {
+    padding-left: 12px;
+    border-left: 1px dashed rgba(148, 163, 184, 0.35);
+    margin: 2px 0 4px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+</style>
+</head>
+<body>
+  <button class="toggle-btn" id="open-menu">☰ Menu</button>
+  <div id="map"></div>
+  <aside class="panel" id="sidebar">
+    <div class="header-row">
+      <div>
+        <h1>Corridor Transfrontalier · 3D</h1>
+        <div class="sub">IGN BD TOPO® · Cadastre · swisstopo</div>
+      </div>
+      <button id="close-menu" title="Masquer (H)">✕</button>
+    </div>
+
+    <div class="group">
+      <h2>Fond & Bâti FR / CH</h2>
+      <label><input type="checkbox" id="l-ortho" checked /> Orthophotos HD (IGN FR + swisstopo CH)</label>
+      <label><input type="checkbox" id="l-cadastre" checked /> Parcelles Cadastre (25307 / 25318)</label>
+      <label><input type="checkbox" id="l-buildings" checked /> Bâtiments 3D (BD TOPO + swisstopo)</label>
+      <label><input type="checkbox" id="l-roads" checked /> Réseau Routier (RN57 / Route 9)</label>
+    </div>
+
+    <div class="group">
+      <h2>Réseau Ferroviaire & Tunnels</h2>
+      <label><input type="checkbox" id="l-rail-active" checked /><span class="swatch" style="background:#ec4899;"></span>Réseau actif SNCF/CFF & Tunnel Mont-d’Or</label>
+      <label><input type="checkbox" id="l-rail-conifer" checked /><span class="swatch" style="background:#eab308;"></span>Train touristique Le Coni’fer</label>
+      <label><input type="checkbox" id="l-rail-hist" checked /><span class="swatch" style="background:#38bdf8;"></span>Ligne historique 1939 & Tunnel de Jougne</label>
+      <label><input type="checkbox" id="l-velo-existant" checked /><span class="swatch" style="background:#10b981;"></span>Vélo existant (FR &amp; Veloland CH)</label>
+      <label><input type="checkbox" id="l-cmv-a" /><span class="swatch" style="background:#a3e635;"></span>CycloMétaVal Var. A (Vieille Route & Plateau → Le Day)</label>
+      <label><input type="checkbox" id="l-cmv-b" /><span class="swatch" style="background:#2dd4bf;"></span>CycloMétaVal Var. B (Chemins Ruraux & Coteau → Le Day)</label>
+      <label><input type="checkbox" id="l-cmv-c" /><span class="swatch" style="background:#fbbf24;"></span>CycloMétaVal Var. C (Vallorbe Centre + Pont Viaduc → Le Day)</label>
+
+      <details class="layer-tree" open>
+        <summary>🚆 Transports &amp; Mobilités (FR / CH)</summary>
+        <div class="tree-branch">
+          <label><input type="checkbox" id="l-transit-rail" / checked><span class="swatch" style="background:#e11d48;"></span>Trains (SNCF TER/TGV · CFF RER Vaud)</label>
+          <label><input type="checkbox" id="l-transit-bus"  checked/><span class="swatch" style="background:#0284c7;"></span>Bus réguliers (Mobigo · CarPostal)</label>
+          <label><input type="checkbox" id="l-transit-school"  checked/><span class="swatch" style="background:#8b5cf6;"></span>Cars scolaires ouverts (RPI / Collège / Lycée)</label>
+          <label><input type="checkbox" id="l-transit-shuttle" /><span class="swatch" style="background:#f59e0b;"></span>Navettes saisonnières (Skibus / Plein air)</label>
+          <div class="tree-sub">
+            <label><input type="checkbox" id="l-transit-stops" /><span class="swatch" style="background:#10b981;border:1px solid #fff;"></span>Arrêts &amp; Pôles multimodaux (Badges 🚲)</label>
+            <label><input type="checkbox" id="l-transit-all-bullets"  checked/><span class="swatch" style="background:#f8fafc;border:2px solid #0284c7;border-radius:50%;"></span>Puces sur chaque arrêt des lignes</label>
+            <!-- <label><input type="checkbox" id="l-transit-iso" /><span class="swatch" style="background:rgba(14,165,233,0.45);border:1px dashed #38bdf8;"></span>Accessibilité sans voiture (15 / 30 / 45 min)</label> -->
+          </div>
+        </div>
+      </details>
+
+      <details class="tree-branch" open>
+        <summary>🏛️ Équipements &amp; Services Publics (CCLMHD)</summary>
+        <div class="tree-body">
+          <div class="layer-list">
+            <label><input type="checkbox" id="l-fac-school" checked /><span class="swatch" style="background:#f59e0b;border-radius:50%;"></span>Écoles, Collèges &amp; Lycées</label>
+            <label><input type="checkbox" id="l-fac-health" checked /><span class="swatch" style="background:#ef4444;border-radius:50%;"></span>Hôpitaux &amp; Maisons de Santé</label>
+            <label><input type="checkbox" id="l-fac-fs" checked /><span class="swatch" style="background:#3b82f6;border-radius:50%;"></span>France Services &amp; CCLMHD</label>
+          </div>
+        </div>
+      </details>
+
+      <details class="layer-tree">
+        <summary>☀️ Énergie &amp; Ensoleillement 3D</summary>
+        <div class="tree-branch">
+          <label><input type="checkbox" id="l-shadow-relief" /><span class="swatch" style="background:#1e293b;border:1px solid #38bdf8;"></span>Ombres portées du relief (Mont-d’Or / Morond)</label>
+          <label><input type="checkbox" id="l-solar-roofs" /><span class="swatch" style="background:#f59e0b;"></span>Potentiel solaire — Toitures IGN (kWh/kWc/an)</label>
+          <label><input type="checkbox" id="l-solar-ground" /><span class="swatch" style="background:#fde047;"></span>Potentiel solaire — Terrains &amp; Ombrières (ZAER)</label>
+        </div>
+      </details>
+    </div>
+
+    <div class="group">
+      <h2>Points de vue</h2>
+      <div class="btns">
+        <button data-v="global">Corridor Local</button>
+        <button data-v="regional">Frasne–Neuchâtel–Lausanne</button>
+        <button data-v="village">Les Hôpitaux-Neufs</button>
+        <button data-v="conifer">Le Coni’fer / Fontaine Ronde</button>
+        <button data-v="tunnelJougne">Tunnel de Jougne (FR)</button>
+        <button data-v="montDor">Tunnel Mont-d’Or (FR↔CH)</button>
+        <button data-v="vallorbe">Gare de Vallorbe (CH)</button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+    const VIEWS = {
+      global:       { center: [6.365, 46.755], zoom: 11.7, pitch: 58, bearing: 145 },
+      regional:     { center: [6.520, 46.760], zoom: 9.8, pitch: 45, bearing: 120 },
+      village:      { center: [6.3736, 46.7772], zoom: 15.6, pitch: 62, bearing: 145 },
+      conifer:      { center: [6.363, 46.798], zoom: 14.3, pitch: 60, bearing: 150 },
+      tunnelJougne: { center: [6.394, 46.757], zoom: 14.8, pitch: 64, bearing: 148 },
+      montDor:      { center: [6.345, 46.735], zoom: 13.0, pitch: 62, bearing: 140 },
+      vallorbe:     { center: [6.3735, 46.7125], zoom: 15.0, pitch: 60, bearing: 160 }
+    };
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#0f172a" } }] },
+      ...VIEWS.global,
+      maxPitch: 85,
+      antialias: true
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+    map.on("load", () => {
+      // 1. Cross-border 3D Terrain
+      map.addSource("dem", {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 15
+      });
+      map.setTerrain({ source: "dem", exaggeration: 1.0 });
+
+      // 2a. Seamless Satellite Base (prevents white out-of-country border tiles)
+      map.addSource("esri-base", {
+        type: "raster",
+        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256
+      });
+      map.addLayer({ id: "esri-layer", type: "raster", source: "esri-base" });
+
+      // 2b. Official French IGN Orthophoto (20cm native JPEG, sharp over France)
+      map.addSource("ign-ortho", {
+        type: "raster",
+        tiles: ["https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"],
+        tileSize: 256,
+        maxzoom: 19,
+        bounds: [6.05, 46.72, 6.52, 46.98]
+      });
+      map.addLayer({ id: "ortho-layer", type: "raster", source: "ign-ortho" });
+
+      // 2c. Official Swiss swisstopo SWISSIMAGE (10cm native JPEG, strictly inside CH)
+      map.addSource("swisstopo-ortho", {
+        type: "raster",
+        tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg"],
+        tileSize: 256,
+        maxzoom: 19,
+        bounds: [6.355, 46.48, 7.00, 46.732]
+      });
+      map.addLayer({ id: "swissimage-layer", type: "raster", source: "swisstopo-ortho" });
+
+      map.addSource("swisstopo-ne", {
+        type: "raster",
+        tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg"],
+        tileSize: 256,
+        maxzoom: 19,
+        bounds: [6.49, 46.84, 7.00, 47.04]
+      });
+      map.addLayer({ id: "swissimage-ne-layer", type: "raster", source: "swisstopo-ne" });
+
+      // 3. French PCI Cadastre
+      map.addSource("cadastre-hn", { type: "geojson", data: "./data/cadastre_hopitaux_neufs.geojson" });
+      map.addSource("cadastre-jg", { type: "geojson", data: "./data/cadastre_jougne.geojson" });
+      map.addLayer({ id: "cad-hn-line", type: "line", source: "cadastre-hn", paint: { "line-color": "#facc15", "line-width": 1, "line-opacity": 0.6 } });
+      map.addLayer({ id: "cad-jg-line", type: "line", source: "cadastre-jg", paint: { "line-color": "#facc15", "line-width": 1, "line-opacity": 0.5 } });
+
+      // 4. Roads (French IGN BD TOPO + Official swisstopo swissTLM3D)
+      map.addSource("ign-routes", { type: "geojson", data: "./data/ign_routes.geojson" });
+      map.addSource("ch-data", { type: "geojson", data: "./data/swisstopo_vallorbe.geojson" });
+
+      map.addLayer({
+        id: "routes-fr-layer",
+        type: "line",
+        source: "ign-routes",
+        paint: {
+          "line-color": ["case", ["==", ["get", "numero"], "N57"], "#ef4444", "#cbd5e1"],
+          "line-width": ["case", ["==", ["get", "numero"], "N57"], 4.5, 1.8],
+          "line-opacity": 0.8
+        }
+      });
+      map.addLayer({
+        id: "routes-ch-layer",
+        type: "line",
+        source: "ch-data",
+        filter: ["==", ["get", "_layer"], "ch.swisstopo.swisstlm3d-strassen"],
+        paint: { "line-color": "#ef4444", "line-width": 3, "line-opacity": 0.8 }
+      });
+
+      // 5. Railways & Tunnels
+      map.addSource("rail-data", { type: "geojson", data: "./data/rail_historique_montdor.geojson" });
+      map.addSource("ign-rail", { type: "geojson", data: "./data/ign_voies_ferrees.geojson" });
+      map.addSource("ch-rail", { type: "geojson", data: "./data/swisstopo_rail.geojson" });
+      map.addLayer({ id: "rail-ch-active", type: "line", source: "ch-rail", paint: { "line-color": "#ec4899", "line-width": 6 } });
+
+      // 5a. Active SNCF/CFF Railways & Tunnel du Mont-d'Or (Official IGN + swisstopo)
+      map.addLayer({
+        id: "rail-ign-active",
+        type: "line",
+        source: "ign-rail",
+        filter: ["!=", ["get", "position_par_rapport_au_sol"], "-1"],
+        paint: { "line-color": "#ec4899", "line-width": 5.5 }
+      });
+      map.addLayer({
+        id: "rail-ign-tunnel",
+        type: "line",
+        source: "ign-rail",
+        filter: ["==", ["get", "position_par_rapport_au_sol"], "-1"],
+        paint: { "line-color": "#ec4899", "line-width": 5.5, "line-dasharray": [2.5, 1.5] }
+      });
+      map.addLayer({
+        id: "rail-ch-active",
+        type: "line",
+        source: "ch-rail",
+        paint: { "line-color": "#ec4899", "line-width": 5.5 }
+      });
+
+      // 5b. Tourist Railway Le Coni'fer (tagged railway=disused in OSM)
+      map.addLayer({
+        id: "rail-conifer",
+        type: "line",
+        source: "rail-data",
+        filter: ["==", ["get", "railway"], "disused"],
+        paint: { "line-color": "#eab308", "line-width": 6 }
+      });
+
+      // 5c. Historical 1939 dismantled line (tagged railway=abandoned: surface + Tunnel de Jougne)
+      map.addLayer({
+        id: "rail-hist-surface",
+        type: "line",
+        source: "rail-data",
+        filter: ["all", ["==", ["get", "railway"], "abandoned"], ["!", ["has", "tunnel"]]],
+        paint: { "line-color": "#38bdf8", "line-width": 5.5 }
+      });
+      map.addLayer({
+        id: "rail-tunnel-jougne",
+        type: "line",
+        source: "rail-data",
+        filter: ["all", ["==", ["get", "railway"], "abandoned"], ["has", "tunnel"]],
+        paint: { "line-color": "#f97316", "line-width": 7, "line-dasharray": [2, 1.5] }
+      });
+
+      // 5d. Existing Bicycle Network (IGN FR + Veloland CH)
+      map.addSource("velo-existant", { type: "geojson", data: "./data/velo_existant.geojson" });
+      map.addLayer({
+        id: "velo-existant-layer",
+        type: "line",
+        source: "velo-existant",
+        paint: { "line-color": "#10b981", "line-width": 4.5 }
+      });
+
+      // 5e. CycloMetaVal Alternatives -> Gare du Day
+      map.addSource("cyclometaval", { type: "geojson", data: "./data/cyclometaval_projet.geojson" });
+      map.addLayer({
+        id: "cyclometaval-var-a",
+        type: "line",
+        layout: { visibility: "none" },
+        source: "cyclometaval",
+        filter: ["==", ["get", "variant"], "A"],
+        paint: { "line-color": "#a3e635", "line-width": 6 }
+      });
+      map.addLayer({
+        id: "cyclometaval-var-b",
+        type: "line",
+        layout: { visibility: "none" },
+        source: "cyclometaval",
+        filter: ["==", ["get", "variant"], "B"],
+        paint: { "line-color": "#2dd4bf", "line-width": 5.5, "line-dasharray": [2.2, 1.2] }
+      });
+      map.addLayer({
+        id: "cyclometaval-var-c",
+        type: "line",
+        layout: { visibility: "none" },
+        source: "cyclometaval",
+        filter: ["==", ["get", "variant"], "C"],
+        paint: { "line-color": "#fbbf24", "line-width": 5, "line-dasharray": [1.2, 1.2] }
+      });
+
+      ["cyclometaval-var-a", "cyclometaval-var-b", "cyclometaval-var-c"].forEach(id => {
+        map.on("click", id, (e) => {
+          const props = e.features[0].properties;
+          new maplibregl.Popup()
+            .setLngLat(e.lngLat)
+            .setHTML(`<strong>${props.name}</strong><br>Distance estimée : ${props.distance_km} km`)
+            .addTo(map);
+        });
+        map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+        map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+      });
+
+      // 6. 3D Buildings (French IGN BD TOPO + Official swisstopo)
+      map.addSource("ign-bati", { type: "geojson", data: "./data/ign_batiments.geojson" });
+      map.addLayer({
+        id: "bati-fr-3d",
+        type: "fill-extrusion",
+        source: "ign-bati",
+        paint: {
+          "fill-extrusion-color": "#f1f5f9",
+          "fill-extrusion-height": ["coalesce", ["get", "hauteur"], 7],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.9
+        }
+      });
+      map.addLayer({
+        id: "bati-ch-3d",
+        type: "fill-extrusion",
+        source: "ch-data",
+        filter: ["==", ["get", "_layer"], "ch.swisstopo.vec25-gebaeude"],
+        paint: {
+          "fill-extrusion-color": "#e2e8f0",
+          "fill-extrusion-height": 8,
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.9
+        }
+      });
+
+      map.on("click", "cad-hn-line", (e) => {
+        if (!e.features.length) return;
+        const p = e.features[0].properties;
+        new maplibregl.Popup().setLngLat(e.lngLat)
+          .setHTML(`<strong>Parcelle ${p.section || ""} ${p.numero || ""}</strong><br>Contenance : ${p.contenance || "?"} m²`)
+          .addTo(map);
+      });
+
+      if (!map.getSource("velo-existant")) {
+        map.addSource("velo-existant", { type: "geojson", data: "./data/velo_existant.geojson" });
+        map.addLayer({ id: "velo-existant-layer", type: "line", source: "velo-existant", paint: { "line-color": "#10b981", "line-width": 4.5 } });
+      }
+      if (!map.getSource("cyclometaval")) {
+        map.addSource("cyclometaval", { type: "geojson", data: "./data/cyclometaval_projet.geojson" });
+        map.addLayer({ id: "cyclometaval-var-a", type: "line", source: "cyclometaval", layout: { visibility: "none" }, filter: ["==", ["get", "variant"], "A"], paint: { "line-color": "#a3e635", "line-width": 6 } });
+        map.addLayer({ id: "cyclometaval-var-b", type: "line", source: "cyclometaval", layout: { visibility: "none" }, filter: ["==", ["get", "variant"], "B"], paint: { "line-color": "#2dd4bf", "line-width": 5.5, "line-dasharray": [2.2, 1.2] } });
+        map.addLayer({ id: "cyclometaval-var-c", type: "line", source: "cyclometaval", layout: { visibility: "none" }, filter: ["==", ["get", "variant"], "C"], paint: { "line-color": "#fbbf24", "line-width": 5, "line-dasharray": [1.2, 1.2] } });
+        ["cyclometaval-var-a", "cyclometaval-var-b", "cyclometaval-var-c"].forEach(id => {
+          map.on("click", id, (e) => {
+            const pr = e.features[0].properties;
+            new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<strong>${pr.name}</strong><br>Distance estimée : ${pr.distance_km} km`).addTo(map);
+          });
+          map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+          map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+        });
+      }
+
+      const bindToggle = (id, layerIds) => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          const v = e.target.checked ? "visible" : "none";
+          layerIds.forEach((lid) => map.setLayoutProperty(lid, "visibility", v));
+        });
+      };
+      bindToggle("l-ortho", ["esri-layer", "ortho-layer", "swissimage-layer", "swissimage-ne-layer"]);
+      bindToggle("l-cadastre", ["cad-hn-line", "cad-jg-line"]);
+      bindToggle("l-buildings", ["bati-fr-3d", "bati-ch-3d"]);
+      bindToggle("l-roads", ["routes-fr-layer", "routes-ch-layer"]);
+      bindToggle("l-rail-active", ["rail-ign-active", "rail-ign-tunnel", "rail-ch-active"]);
+      bindToggle("l-rail-conifer", ["rail-conifer"]);
+      bindToggle("l-rail-hist", ["rail-hist-surface", "rail-tunnel-jougne"]);
+      bindToggle("l-velo-existant", ["velo-existant-layer"]);
+      bindToggle("l-cmv-a", ["cyclometaval-var-a"]);
+      bindToggle("l-cmv-b", ["cyclometaval-var-b"]);
+      bindToggle("l-cmv-c", ["cyclometaval-var-c"]);
+
+      document.querySelectorAll("button[data-v]").forEach((b) => {
+        b.addEventListener("click", () => map.flyTo({ ...VIEWS[b.dataset.v], duration: 1500 }));
+      });
+
+      const sidebar = document.getElementById("sidebar");
+      document.getElementById("close-menu").onclick = () => sidebar.classList.add("collapsed");
+      document.getElementById("open-menu").onclick = () => sidebar.classList.toggle("collapsed");
+      window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "h") sidebar.classList.toggle("collapsed"); });
+    });
+  </script>
+
+
+
+<div id="solar-legend" style="
+  display:none; position:fixed; left:16px; bottom:24px; z-index:30;
+  background:rgba(15,23,42,0.90); backdrop-filter:blur(10px);
+  color:#f8fafc; border:1px solid rgba(148,163,184,0.28);
+  border-radius:10px; padding:10px 14px; font-family:system-ui,sans-serif; font-size:11.5px;
+  box-shadow:0 8px 20px rgba(0,0,0,0.3);
+">
+  <div style="font-weight:700;color:#38bdf8;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.04em;">Potentiel Solaire (kWh/kWc/an)</div>
+  <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="width:12px;height:12px;border-radius:3px;background:#dc2626;display:inline-block;"></span><span>&ge; 1 175 — Très favorable (pan Sud / coteau A+)</span></div>
+  <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="width:12px;height:12px;border-radius:3px;background:#f59e0b;display:inline-block;"></span><span>1 070 – 1 174 — Favorable</span></div>
+  <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="width:12px;height:12px;border-radius:3px;background:#fde047;display:inline-block;"></span><span>1 020 – 1 069 — Terrain / Toiture standard</span></div>
+  <div style="display:flex;align-items:center;gap:6px;"><span style="width:12px;height:12px;border-radius:3px;background:#64748b;display:inline-block;"></span><span>&lt; 1 020 — Modéré (faîtage N-S ou masque relief)</span></div>
+</div>
+
+
+<div id="transit-legend" style="display:none;
+  display:none; position:fixed; left:16px; bottom:24px; z-index:30;
+  background:rgba(15,23,42,0.92); backdrop-filter:blur(10px);
+  color:#f8fafc; border:1px solid rgba(148,163,184,0.28);
+  border-radius:10px; padding:10px 14px; font-family:system-ui,sans-serif; font-size:11.5px;
+  box-shadow:0 8px 20px rgba(0,0,0,0.3); max-width:310px;
+"><button id="close-transit-legend" type="button" onclick="document.getElementById('transit-legend').style.display='none';" title="Masquer la légende" style="float:right;background:none;border:none;color:#94a3b8;font-size:14px;font-weight:700;cursor:pointer;line-height:1;padding:0 2px;">✕</button>
+  <div style="font-weight:700;color:#38bdf8;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.04em;">Transports &amp; Accessibilité FR/CH</div>
+  <div style="display:flex;align-items:center;gap:7px;margin-bottom:3px;"><span style="width:18px;height:4px;background:#e11d48;display:inline-block;border-radius:2px;"></span><span>Train (SNCF TGV / CFF RER Vaud)</span></div>
+  <div style="display:flex;align-items:center;gap:7px;margin-bottom:3px;"><span style="width:18px;height:3px;background:#0284c7;display:inline-block;border-radius:2px;"></span><span>Bus régulier (Mobigo / CarPostal)</span></div>
+  <div style="display:flex;align-items:center;gap:7px;margin-bottom:3px;"><span style="width:18px;height:0;border-top:3px dashed #8b5cf6;display:inline-block;"></span><span>Car scolaire ouvert (RPI / Collège / Lycée)</span></div>
+  <div style="display:flex;align-items:center;gap:7px;margin-bottom:5px;"><span style="width:18px;height:0;border-top:3px dashed #f59e0b;display:inline-block;"></span><span>Navette saisonnière Skibus / Plein air</span></div>
+  <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:5px;font-size:11px;color:#cbd5e1;">
+    <strong>Isochrones :</strong> 15 min (bourg/Métabief/Jougne) · 30 min (Vallorbe/St-Point) · 45 min (Pontarlier/Frasne)
+  </div>
+</div>
+
+<button id="solar-toggle-btn" type="button" onclick="toggleSolarPanel()" style="position:fixed; right:176px; bottom:14px; z-index:1300; background:rgba(15,23,42,0.94); backdrop-filter:blur(8px); color:#f8fafc; border:1px solid #475569; border-radius:999px; padding:7px 14px; font-size:12px; font-weight:600; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,0.5);">☀️ Ensoleillement</button>
+<script>
+function toggleSolarPanel() {
+  const el = document.getElementById("solar-panel");
+  const simBar = document.getElementById("bus-sim-bar");
+  const simBtn = document.getElementById("sim-dock-toggle");
+  const show = el.style.display === "none";
+  el.style.display = show ? "block" : "none";
+  if (show && simBar) {
+    simBar.style.display = "none";
+    if (simBtn) simBtn.textContent = "⏱️ Simulation 24h ▸";
+  }
+}
+</script>
+
+<!-- === SOLAR ILLUMINATION SCROLLER (DATE & TIME) === -->
+<style>
+  #solar-panel {
+    position: fixed; right: 16px; bottom: 28px; z-index: 30;
+    width: 290px; background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(10px);
+    color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 12px; padding: 14px 16px; font-family: system-ui, sans-serif;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+  #solar-panel h3 {
+    margin: 0 0 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
+    text-transform: uppercase; color: #38bdf8; display: flex; justify-content: space-between;
+  }
+  .solar-row { margin-bottom: 10px; }
+  .solar-row label {
+    display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin-bottom: 4px;
+  }
+  .solar-row input[type="range"] {
+    width: 100%; accent-color: #38bdf8; cursor: pointer;
+  }
+  .solar-presets { display: flex; gap: 6px; margin-top: 6px; }
+  .solar-presets button {
+    flex: 1; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+    color: #e2e8f0; border-radius: 6px; padding: 4px 6px; font-size: 11px; cursor: pointer;
+  }
+  .solar-presets button:hover { background: #0284c7; border-color: #0284c7; color: #fff; }
+</style>
+
+<div id="solar-panel" style="display:none; right:14px; bottom:56px; z-index:1260;" onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()">
+  <h3><span>Ensoleillement 3D</span><span><em id="sun-elev-readout" style="font-style:normal;margin-right:8px;">--°</em><button type="button" onclick="toggleSolarPanel()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;">✕</button></span></h3>
+  <div class="solar-row">
+    <label><span>Date</span><strong id="sun-date-label">21 Juin</strong></label>
+    <input type="range" id="sun-day" min="1" max="365" value="172" />
+  </div>
+  <div class="solar-row">
+    <label><span>Heure solaire</span><strong id="sun-time-label">12:00</strong></label>
+    <input type="range" id="sun-hour" min="5" max="21" step="0.25" value="12" />
+  </div>
+  <div class="solar-presets">
+    <button type="button" onclick="setSolarPreset(355, 12)">Hiver (21 déc)</button>
+    <button type="button" onclick="setSolarPreset(80, 12)">Équinoxe</button>
+    <button type="button" onclick="setSolarPreset(172, 12)">Été (21 juin)</button>
+  </div>
+</div>
+
+
+
+
+  <div id="bus-sim-bar" style="display:block;position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:1250;background:rgba(15,23,42,0.94);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,0.3);border-radius:12px;padding:10px 16px;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 10px 25px rgba(0,0,0,0.45);min-width:440px;max-width:92vw;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="sim-play-btn" style="background:#8b5cf6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-weight:600;cursor:pointer;">▶ Simuler</button>
+        <select id="sim-speed" style="background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:6px;padding:3px 6px;font-size:12px;">
+          <option value="1">1× (temps réel)</option>
+          <option value="10">10× (1s = 10m)</option>
+          <option value="25" selected>25× (1s = 25m)</option>
+          <option value="60">60× (1s = 1h)</option>
+        </select>
+        <span id="sim-clock" style="font-variant-numeric:tabular-nums;font-size:16px;font-weight:700;color:#c4b5fd;min-width:52px;">07:20</span>
+        <span id="sim-active-count" style="font-size:12px;color:#94a3b8;">0 véhicule en ligne</span>
+      </div>
+      <div style="display:flex;gap:4px;">
+        <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#fbbf24;cursor:pointer;margin-right:4px;"><input type="checkbox" id="sim-traffic-toggle" style="accent-color:#f59e0b;" /> Trafic frontalier</label>
+        <button class="sim-preset" data-min="315" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">05:15 Postes</button>
+        <button class="sim-preset" data-min="435" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">07:15 Matin</button>
+        <button class="sim-preset" data-min="735" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">12:15 Midi</button>
+        <button class="sim-preset" data-min="1005" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">16:45 Sortie</button>
+        <button class="sim-preset" data-min="1065" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;">17:45 Soir</button>
+      </div>
+    </div>
+    <input type="range" id="sim-time-slider" min="0" max="1440" step="0.1" value="440" style="width:100%;accent-color:#8b5cf6;cursor:pointer;" />
+  </div>
+    
+<script>
+(function() {
+  const LAT = 46.775 * Math.PI / 180; // Les Hôpitaux-Neufs
+  const months = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
+
+  function dayToDateStr(doy) {
+    const d = new Date(2026, 0, doy);
+    return d.getDate() + " " + months[d.getMonth()];
+  }
+
+  function hourToStr(h) {
+    const hh = Math.floor(h);
+    const mm = Math.round((h - hh) * 60);
+    return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+  }
+
+  function computeSun(doy, hour) {
+    // Solar declination & hour angle
+    const decl = 23.44 * Math.PI / 180 * Math.sin((2 * Math.PI / 365) * (doy - 81));
+    const ha = ((hour - 12) * 15) * Math.PI / 180;
+
+    const sinAlt = Math.sin(LAT) * Math.sin(decl) + Math.cos(LAT) * Math.cos(decl) * Math.cos(ha);
+    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+
+    const cosAz = (Math.sin(decl) - Math.sin(alt) * Math.sin(LAT)) / (Math.cos(alt) * Math.cos(LAT) + 1e-6);
+    let az = Math.acos(Math.max(-1, Math.min(1, cosAz))) * 180 / Math.PI;
+    if (ha > 0) az = 360 - az;
+
+    return { altDeg: alt * 180 / Math.PI, azDeg: az };
+  }
+
+  
+  let shadowMeta = null;
+
+  function pickClosestShadowScenario(doy, hour) {
+    if (!shadowMeta || !shadowMeta.scenarios) return null;
+    let best = null, bestDist = 1e9;
+    for (const [k, sc] of Object.entries(shadowMeta.scenarios)) {
+      // Circular day distance + weighted hour distance
+      const dd = Math.min(Math.abs(doy - sc.doy), 365 - Math.abs(doy - sc.doy)) / 30.0;
+      const dh = Math.abs(hour - sc.hour);
+      const d = dd * dd + dh * dh;
+      if (d < bestDist) { bestDist = d; best = sc; }
+    }
+    return best;
+  }
+
+  function syncReliefShadowOverlay(doy, hour) {
+    if (!shadowMeta || typeof map === "undefined" || !map || !map.getSource("relief-shadow-src")) return;
+    const sc = pickClosestShadowScenario(doy, hour);
+    if (sc) {
+      map.getSource("relief-shadow-src").updateImage({ url: sc.file });
+    }
+  }
+
+  async function initSolarOverlays() {
+    if (typeof map === "undefined" || !map || !map.isStyleLoaded() || map.getSource("solar-roofs")) return;
+
+    try {
+      const resp = await fetch("./data/ombres_relief.json");
+      shadowMeta = await resp.json();
+      const [[w, south], [e, north]] = shadowMeta.bounds;
+      map.addSource("relief-shadow-src", {
+        type: "image",
+        url: shadowMeta.scenarios.ete_midi.file,
+        coordinates: [[w, north], [e, north], [e, south], [w, south]]
+      });
+      map.addLayer({
+        id: "relief-shadow-layer",
+        type: "raster",
+        source: "relief-shadow-src",
+        layout: { visibility: "none" },
+        paint: { "raster-opacity": 0.78, "raster-fade-duration": 150 }
+      });
+    } catch (err) { console.warn("ombres_relief.json:", err); }
+
+    // Terrains & Ombrières favorables
+    map.addSource("solar-ground", { type: "geojson", data: "./data/potentiel_solaire_terrains.geojson" });
+    map.addLayer({
+      id: "solar-ground-fill",
+      type: "fill",
+      source: "solar-ground",
+      layout: { visibility: "none" },
+      paint: {
+        "fill-color": ["match", ["get", "classe"], "A+", "#ea580c", "#fef08a"],
+        "fill-opacity": ["match", ["get", "classe"], "A+", 0.58, 0.24]
+      }
+    });
+
+    // Toitures IGN scorées (3D extrusion)
+    map.addSource("solar-roofs", { type: "geojson", data: "./data/potentiel_solaire_toitures.geojson" });
+    map.addLayer({
+      id: "solar-roofs-3d",
+      type: "fill-extrusion",
+      source: "solar-roofs",
+      layout: { visibility: "none" },
+      paint: {
+        "fill-extrusion-color": [
+          "interpolate", ["linear"], ["get", "kwh_kwc_an"],
+          960, "#64748b",
+          1060, "#fde047",
+          1135, "#f59e0b",
+          1200, "#dc2626"
+        ],
+        "fill-extrusion-height": ["coalesce", ["get", "hauteur"], ["get", "height"], 8],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 0.92
+      }
+    });
+
+    map.on("click", "solar-roofs-3d", (e) => {
+      const pr = e.features[0].properties;
+      new maplibregl.Popup()
+        .setLngLat(e.lngLat)
+        .setHTML(
+          `<strong>Potentiel Solaire Toiture (${pr.classe_solaire})</strong><br>` +
+          `Productible : <strong>${pr.kwh_kwc_an} kWh/kWc/an</strong><br>` +
+          `Surface utile est. : ${pr.surface_utile_m2} m²<br>` +
+          `Puissance : <strong>${pr.puissance_kwc} kWc</strong> (~${pr.production_mwh_an} MWh/an)`
+        )
+        .addTo(map);
+    });
+
+    map.on("click", "solar-ground-fill", (e) => {
+      const pr = e.features[0].properties;
+      new maplibregl.Popup()
+        .setLngLat(e.lngLat)
+        .setHTML(
+          `<strong>Zone Terrain / Ombrière (${pr.classe})</strong><br>` +
+          `Productible : <strong>${pr.kwh_kwc_an} kWh/kWc/an</strong><br>` +
+          `Pente : ${pr.pente_deg}° · Exposition : ${pr.exposition_deg}°`
+        )
+        .addTo(map);
+    });
+
+
+    // === COUCHE TRANSPORTS & MOBILITÉS MULTIMODALES ===
+    if (!map.getSource("transit-src")) {
+      map.addSource("facilities-src", { type: "geojson", data: "data/equipements_publics.geojson?v=1796936147" });
+
+      map.addLayer({
+        id: "fac-circle-layer",
+        type: "circle",
+        source: "facilities-src",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5.5, 14, 9.5],
+          "circle-color": [
+            "match", ["get", "category"],
+            "school", "#f59e0b",
+            "health", "#ef4444",
+            "#3b82f6"
+          ],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff"
+        }
+      });
+
+      map.addLayer({
+        id: "fac-label-layer",
+        type: "symbol",
+        source: "facilities-src",
+        minzoom: 11.2,
+        layout: {
+          "text-field": ["get", "name"],
+          "text-size": 11,
+          "text-offset": [0, 1.3],
+          "text-anchor": "top",
+          "text-optional": true
+        },
+        paint: {
+          "text-color": "#f8fafc",
+          "text-halo-color": "#0f172a",
+          "text-halo-width": 1.5
+        }
+      });
+
+      map.on("click", "fac-circle-layer", (e) => {
+        const pr = e.features[0].properties;
+        new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
+          .setLngLat(e.lngLat)
+          .setHTML(`<strong>${pr.name}</strong><br/><span style="color:#93c5fd;">${pr.category_label}</span><br/>${pr.address}<br/><small>${pr.details}</small>`)
+          .addTo(map);
+      });
+      map.on("mouseenter", "fac-circle-layer", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "fac-circle-layer", () => { map.getCanvas().style.cursor = ""; });
+
+      function updateFacilityFilter() {
+        const cats = [];
+        if (document.getElementById("l-fac-school")?.checked) cats.push("school");
+        if (document.getElementById("l-fac-health")?.checked) cats.push("health");
+        if (document.getElementById("l-fac-fs")?.checked) { cats.push("france_services", "admin"); }
+        const flt = ["in", ["get", "category"], ["literal", cats]];
+        if (map.getLayer("fac-circle-layer")) map.setFilter("fac-circle-layer", flt);
+        if (map.getLayer("fac-label-layer")) map.setFilter("fac-label-layer", flt);
+      }
+      ["l-fac-school", "l-fac-health", "l-fac-fs"].forEach(id => {
+        document.getElementById(id)?.addEventListener("change", updateFacilityFilter);
+      });
+
+      map.addSource("transit-src", { type: "geojson", generateId: true, data: "./data/transports_reseau.geojson?v=1797142171" });
+
+      // 1. Isochrones 15 / 30 / 45 min
+      map.addLayer({
+        id: "transit-iso-fill",
+        type: "fill",
+        source: "transit-src",
+        filter: ["==", ["get", "kind"], "isochrone"],
+        layout: { visibility: "none" },
+        paint: {
+          "fill-color": ["get", "color"],
+          "fill-opacity": ["match", ["get", "minutes"], 15, 0.28, 30, 0.18, 0.11]
+        }
+      });
+      map.addLayer({
+        id: "transit-iso-line",
+        type: "line",
+        source: "transit-src",
+        filter: ["==", ["get", "kind"], "isochrone"],
+        layout: { visibility: "none" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 1.8,
+          "line-dasharray": [2, 2]
+        }
+      });
+
+      // 2. Hiérarchie des lignes (Train, Bus, Navette Ski)
+      map.addLayer({
+        id: "transit-rail-line",
+        type: "line",
+        source: "transit-src",
+        filter: ["all", ["==", ["get", "kind"], "line"], ["==", ["get", "mode"], "train"]],
+        layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#e11d48", "line-width": 6.5, "line-opacity": 0.92 }
+      });
+      map.addLayer({
+        id: "transit-bus-line",
+        type: "line",
+        source: "transit-src",
+        filter: ["all", ["==", ["get", "kind"], "line"], ["==", ["get", "mode"], "bus"]],
+        layout: { visibility: "visible", "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#0284c7", "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 8, 4.5], "line-opacity": 0.92 }
+      });
+      map.addLayer({
+        id: "transit-school-line",
+        type: "line",
+        source: "transit-src",
+        filter: ["all", ["==", ["get", "kind"], "line"], ["==", ["get", "mode"], "school"]],
+        layout: { visibility: "visible", "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#8b5cf6", "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 7.5, 4], "line-dasharray": [2.2, 1.4], "line-opacity": 0.92 }
+      });
+      map.addLayer({
+        id: "transit-shuttle-line",
+        type: "line",
+        source: "transit-src",
+        filter: ["all", ["==", ["get", "kind"], "line"], ["==", ["get", "mode"], "shuttle"]],
+        layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#f59e0b", "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 7.5, 4], "line-dasharray": [1.8, 1.4] }
+      });
+
+      // 3. Arrêts & Badges vélo à bord
+      map.addLayer({
+        id: "transit-stops-circle",
+        type: "circle",
+        source: "transit-src",
+        filter: ["==", ["get", "kind"], "stop"],
+        layout: { visibility: "visible" },
+        paint: {
+          "circle-radius": ["match", ["get", "mode"], "hub", 9, "rail", 8, 6.5],
+          "circle-color": [
+            "match", ["get", "mode"],
+            "hub", "#10b981",
+            "rail", "#e11d48",
+            "shuttle", "#f59e0b",
+            "tourist", "#eab308",
+            "#0284c7"
+          ],
+          "circle-stroke-width": 2.2,
+          "circle-stroke-color": "#ffffff"
+        }
+      });
+      map.addLayer({
+        id: "transit-stops-label",
+        type: "symbol",
+        source: "transit-src",
+        filter: ["==", ["get", "kind"], "stop"],
+        layout: {
+          visibility: "visible",
+          "text-field": ["concat", ["get", "name"], "\n[", ["get", "badge"], "]"],
+          "text-size": 11.5,
+          "text-offset": [0, 1.35],
+          "text-anchor": "top",
+          "text-allow-overlap": false
+        },
+        paint: {
+          "text-color": "#f8fafc",
+          "text-halo-color": "#0f172a",
+          "text-halo-width": 1.6
+        }
+      });
+
+      // Popups informatifs
+      ["transit-rail-line", "transit-bus-line", "transit-school-line", "transit-shuttle-line"].forEach(lid => {
+        map.on("click", lid, (e) => {
+          const pr = e.features[0].properties;
+          new maplibregl.Popup()
+            .setLngLat(e.lngLat)
+            .setHTML(`<strong>${pr.name}</strong><br>Opérateur : ${pr.operator}<br>Offre : ${pr.cadence}<br>🚲 ${pr.velo}`)
+            .addTo(map);
+        });
+      });
+
+      map.on("click", "transit-stops-circle", (e) => {
+        const pr = e.features[0].properties;
+        const veloTxt = pr.velo_ok ? "✅ Emport vélo / connexion cyclable" : "ℹ️ Accès piéton uniquement";
+        new maplibregl.Popup()
+          .setLngLat(e.lngLat)
+          .setHTML(`<strong>${pr.name}</strong><br>${veloTxt}<br>Horaires types : ${pr.horaires}<br><em>${pr.correspondance}</em>`)
+          .addTo(map);
+      });
+
+      map.on("click", "transit-iso-fill", (e) => {
+        const pr = e.features[0].properties;
+        new maplibregl.Popup()
+          .setLngLat(e.lngLat)
+          .setHTML(`<strong>Zone accessible en ${pr.minutes} min</strong><br>${pr.label}`)
+          .addTo(map);
+      });
+
+
+      map.addLayer({
+        id: "transit-all-bullets-layer",
+        type: "circle",
+        source: "transit-bullets-src",
+        layout: { visibility: "visible" },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 14, 5.5],
+          "circle-color": "#f8fafc",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": [
+            "match", ["get", "mode"],
+            "train", "#e11d48",
+            "school", "#8b5cf6",
+            "shuttle", "#f59e0b",
+            "#0284c7"
+          ]
+        }
+      });
+
+      fetch("data/transports_reseau.geojson?v=1797142171")
+        .then(r => r.json())
+        .then(gj => {
+          const pts = [];
+          (gj.features || []).forEach(f => {
+            if (!f.properties || f.properties.kind !== "line" || !f.geometry) return;
+            const mode = f.properties.mode || "bus";
+            const lineName = f.properties.name || "Ligne";
+            const coordLists = f.geometry.type === "LineString" ? [f.geometry.coordinates] :
+                               (f.geometry.type === "MultiLineString" ? f.geometry.coordinates : []);
+            coordLists.forEach(coords => {
+              coords.forEach((c, idx) => {
+                pts.push({
+                  type: "Feature",
+                  properties: { mode, lineName, seq: idx + 1, total: coords.length },
+                  geometry: { type: "Point", coordinates: c }
+                });
+              });
+            });
+          });
+          const src = map.getSource("transit-bullets-src");
+          if (src) src.setData({ type: "FeatureCollection", features: pts });
+        })
+        .catch(() => {});
+
+      map.on("click", "transit-all-bullets-layer", (e) => {
+        const pr = e.features[0].properties;
+        new maplibregl.Popup({ closeButton: true, maxWidth: "280px" })
+          .setLngLat(e.lngLat)
+          .setHTML(`<strong>Arrêt #${pr.seq} / ${pr.total}</strong><br/>${pr.lineName}`)
+          .addTo(map);
+      });
+      map.on("mouseenter", "transit-all-bullets-layer", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "transit-all-bullets-layer", () => { map.getCanvas().style.cursor = ""; });
+
+      let selectedTransitLineId = null;
+      const transitLineLayers = ["transit-rail-line", "transit-bus-line", "transit-school-line", "transit-shuttle-line"];
+      map.on("click", (e) => {
+        const hits = map.queryRenderedFeatures(e.point, { layers: transitLineLayers.filter(id => map.getLayer(id)) });
+        if (selectedTransitLineId !== null) {
+          map.setFeatureState({ source: "transit-src", id: selectedTransitLineId }, { selected: false });
+          selectedTransitLineId = null;
+        }
+        if (hits.length > 0 && hits[0].id !== undefined) {
+          selectedTransitLineId = hits[0].id;
+          map.setFeatureState({ source: "transit-src", id: selectedTransitLineId }, { selected: true });
+        }
+      });
+
+      
+      // --- Simulation horaire des bus, cars scolaires et trains ---
+      let busTripsData = [];
+      let simPlaying = false;
+      let simTimer = null;
+      let simCurrentMin = 440;
+
+      map.addSource("live-vehicles-src", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+
+      map.addLayer({
+        id: "live-vehicles-halo",
+        type: "circle",
+        source: "live-vehicles-src",
+        paint: {
+          "circle-radius": 13,
+          "circle-color": [
+            "match", ["get", "mode"],
+            "school", "rgba(139, 92, 246, 0.30)",
+            "train", "rgba(225, 29, 72, 0.30)",
+            "rgba(2, 132, 199, 0.30)"
+          ]
+        }
+      });
+
+      map.addLayer({
+        id: "live-vehicles-dot",
+        type: "circle",
+        source: "live-vehicles-src",
+        paint: {
+          "circle-radius": 7.5,
+          "circle-color": [
+            "match", ["get", "mode"],
+            "school", "#8b5cf6",
+            "train", "#e11d48",
+            "#0284c7"
+          ],
+          "circle-stroke-width": 2.2,
+          "circle-stroke-color": "#ffffff"
+        }
+      });
+
+      map.addLayer({
+        id: "live-vehicles-label",
+        type: "symbol",
+        source: "live-vehicles-src",
+        layout: {
+          "text-field": ["get", "code"],
+          "text-size": 10.5,
+          "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+          "text-offset": [0, -1.45],
+          "text-anchor": "bottom",
+          "text-allow-overlap": true
+        },
+        paint: {
+          "text-color": "#ffffff",
+          "text-halo-color": "#0f172a",
+          "text-halo-width": 1.6
+        }
+      });
+
+      map.on("click", "live-vehicles-dot", (e) => {
+        const pr = e.features[0].properties;
+        new maplibregl.Popup({ closeButton: true, maxWidth: "300px" })
+          .setLngLat(e.lngLat)
+          .setHTML(`<strong>🚌 ${pr.name}</strong><br/><span style="color:#c4b5fd;">Destination : ${pr.destination}</span><br/>Segment actuel : ${pr.segment}`)
+          .addTo(map);
+      });
+      map.on("mouseenter", "live-vehicles-dot", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "live-vehicles-dot", () => { map.getCanvas().style.cursor = ""; });
+
+      function fmtMinutes(m) {
+        const tot = Math.floor(m) % 1440;
+        const hh = String(Math.floor(tot / 60)).padStart(2, "0");
+        const mm = String(tot % 60).padStart(2, "0");
+        return `${hh}:${mm}`;
+      }
+
+      let roadTrafficGeo = null;
+      map.addSource("border-traffic-src", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "border-traffic-casing",
+        type: "line",
+        source: "border-traffic-src",
+        filter: ["==", ["get", "kind"], "traffic_corridor"],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-width": ["+", ["get", "line_w"], 3],
+          "line-color": "#0f172a",
+          "line-opacity": 0.85
+        }
+      });
+      map.addLayer({
+        id: "border-traffic-line",
+        type: "line",
+        source: "border-traffic-src",
+        filter: ["==", ["get", "kind"], "traffic_corridor"],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-width": ["get", "line_w"],
+          "line-color": ["get", "line_col"],
+          "line-opacity": 0.92
+        }
+      });
+      map.addLayer({
+        id: "border-gate-badge",
+        type: "symbol",
+        source: "border-traffic-src",
+        filter: ["==", ["get", "kind"], "border_gate"],
+        layout: {
+          "text-field": ["get", "badge"],
+          "text-size": 11,
+          "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+          "text-allow-overlap": true
+        },
+        paint: {
+          "text-color": "#fef3c7",
+          "text-halo-color": "#0f172a",
+          "text-halo-width": 2
+        }
+      });
+
+      map.on("click", "border-traffic-line", (e) => {
+        const pr = e.features[0].properties;
+        new maplibregl.Popup({ closeButton: true, maxWidth: "310px" })
+          .setLngLat(e.lngLat)
+          .setHTML(`<strong>🚗 ${pr.name}</strong><br/><span style="color:#fbbf24;">${pr.badge}</span> (TMJA : ${Number(pr.tmja).toLocaleString("fr-FR")} véh/j)<br/>Flux : ${pr.detail}<br/>Vers : ${pr.destinations}`)
+          .addTo(map);
+      });
+
+      function updateTrafficOverlay(nowMin) {
+        const src = map.getSource("border-traffic-src");
+        if (!src || !roadTrafficGeo) return;
+        const showTraffic = document.getElementById("sim-traffic-toggle")?.checked ?? false;
+        ["border-traffic-casing", "border-traffic-line", "border-gate-badge"].forEach(lid => {
+          if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", showTraffic ? "visible" : "none");
+        });
+        if (!showTraffic) return;
+
+        const hr = Math.floor(((nowMin % 1440) + 1440) % 1440 / 60);
+        const nxtHr = (hr + 1) % 24;
+        const frac = (((nowMin % 1440) + 1440) % 1440 % 60) / 60;
+
+        const updated = {
+          type: "FeatureCollection",
+          features: (roadTrafficGeo.features || []).map(f => {
+            const p = f.properties || {};
+            const hOut = p.hourly_out || [];
+            const hIn = p.hourly_in || [];
+            const outFlow = Math.round((hOut[hr] || 0) * (1 - frac) + (hOut[nxtHr] || 0) * frac);
+            const inFlow = Math.round((hIn[hr] || 0) * (1 - frac) + (hIn[nxtHr] || 0) * frac);
+            const cap = Math.max(1, p.capacity_vph || 700);
+            const qSide = p.queue_side || "both";
+
+            let activeFlow = outFlow + inFlow;
+            let dirNote = "FR ↔ CH";
+            if (qSide === "fr_to_ch") {
+              activeFlow = outFlow;
+              dirNote = "FR → CH (retenue amont FR matin)";
+            } else if (qSide === "ch_to_fr") {
+              activeFlow = inFlow;
+              dirNote = "CH → FR (retenue amont CH soir)";
+            }
+
+            const ratio = activeFlow / cap;
+            const satPct = Math.round(ratio * 100);
+            let color = "#22c55e";
+            let width = p.is_bottleneck ? 5.5 : 4.5;
+            let status = "Fluide";
+            if (ratio >= 0.95) {
+              color = "#ef4444";
+              width = p.is_bottleneck ? 8.5 : 6.5;
+              status = `Saturé (${satPct}%)`;
+            } else if (ratio >= 0.72) {
+              color = "#f97316";
+              width = p.is_bottleneck ? 7.5 : 5.8;
+              status = `Dense / Ralenti (${satPct}%)`;
+            } else if (ratio >= 0.48) {
+              color = "#eab308";
+              width = p.is_bottleneck ? 6.2 : 5.0;
+              status = `Soutenu (${satPct}%)`;
+            }
+
+            const counterLabel = p.counter_id ? `<br/><small style="color:#94a3b8;">Station : ${p.counter_id}</small>` : "";
+            return {
+              ...f,
+              properties: {
+                ...p,
+                line_col: color,
+                line_w: width,
+                badge: `${status} · ${activeFlow} véh/h`,
+                detail: `${dirNote} — ${activeFlow} véh/h (cap. ${cap} véh/h) | FR→CH: ${outFlow} · CH→FR: ${inFlow}${counterLabel}`
+              }
+            };
+          })
+        };
+        src.setData(updated);
+      }
+
+      
+
+      function updateSimulatedVehicles(nowMin) {
+        const clockEl = document.getElementById("sim-clock");
+        if (clockEl) clockEl.textContent = fmtMinutes(nowMin);
+
+        const showSchool = document.getElementById("l-transit-school")?.checked ?? true;
+        const showBus = document.getElementById("l-transit-bus")?.checked ?? true;
+        const showRail = document.getElementById("l-transit-rail")?.checked ?? false;
+
+        const features = [];
+        for (const tr of busTripsData) {
+          const sMin = tr.start_min ?? tr.s ?? 0;
+          const eMin = tr.end_min ?? tr.e ?? 0;
+          const mode = tr.mode ?? tr.m ?? "bus";
+          const code = tr.code ?? tr.c ?? "";
+          const name = tr.name ?? tr.n ?? "";
+          const dest = tr.destination ?? tr.d ?? "";
+
+          const effMin = (nowMin < 180 && eMin > 1440) ? nowMin + 1440 : nowMin;
+          if (effMin < sMin || effMin > eMin) continue;
+          if (mode === "school" && !showSchool) continue;
+          if (mode === "bus" && !showBus) continue;
+          if (mode === "train" && !showRail) continue;
+
+          const wps = tr.w || tr.waypoints || [];
+          let lastStop = "", lastT = (Array.isArray(wps[0]) ? wps[0][0] : wps[0]?.t) ?? sMin;
+          for (let i = 0; i < wps.length - 1; i++) {
+            const rawA = wps[i], rawB = wps[i + 1];
+            const a = Array.isArray(rawA) ? rawA : [rawA.t, rawA.coord[0], rawA.coord[1]];
+            const b = Array.isArray(rawB) ? rawB : [rawB.t, rawB.coord[0], rawB.coord[1]];
+            if (a[3]) { lastStop = a[3]; lastT = a[0]; }
+            if (effMin >= a[0] && effMin <= b[0]) {
+              let nextStop = b[3] || "", nextT = b[0];
+              if (!nextStop) {
+                for (let j = i + 1; j < wps.length; j++) {
+                  if (wps[j][3]) { nextStop = wps[j][3]; nextT = wps[j][0]; break; }
+                }
+              }
+              const span = Math.max(0.001, b[0] - a[0]);
+              const ratio = (effMin - a[0]) / span;
+              const lon = a[1] + (b[1] - a[1]) * ratio;
+              const lat = a[2] + (b[2] - a[2]) * ratio;
+              features.push({
+                type: "Feature",
+                properties: {
+                  mode: mode,
+                  code: code,
+                  name: name,
+                  destination: dest,
+                  segment: `${lastStop || "Départ"} (${fmtMinutes(lastT)}) → ${nextStop || "Terminus"} (${fmtMinutes(nextT)})`
+                },
+                geometry: { type: "Point", coordinates: [lon, lat] }
+              });
+              break;
+            }
+          }
+        }
+
+        updateTrafficOverlay(nowMin);
+        const src = map.getSource("live-vehicles-src");
+        if (src) src.setData({ type: "FeatureCollection", features });
+        const cntEl = document.getElementById("sim-active-count");
+        if (cntEl) cntEl.textContent = `${features.length} véhicule(s) en circulation`;
+      }
+
+      fetch("./data/bus_trips.json?v=1797142171")
+        .then(r => r.json())
+        .then(d => {
+          busTripsData = d.trips || [];
+          const slider = document.getElementById("sim-time-slider");
+          updateSimulatedVehicles(slider ? parseFloat(slider.value) : 440);
+        })
+        .catch(() => {});
+
+      fetch("./data/trafic_frontalier.geojson?v=1797142171")
+        .then(r => r.json())
+        .then(d => {
+          roadTrafficGeo = d;
+          const slider = document.getElementById("sim-time-slider");
+          updateTrafficOverlay(slider ? parseFloat(slider.value) : simCurrentMin);
+        })
+        .catch(() => {});
+
+      const simTrafficCb = document.getElementById("sim-traffic-toggle");
+      if (simTrafficCb) {
+        simTrafficCb.addEventListener("change", () => updateTrafficOverlay(simCurrentMin));
+      }
+      const simSlider = document.getElementById("sim-time-slider");
+      if (simSlider) {
+        simSlider.addEventListener("input", () => {
+          simCurrentMin = parseFloat(simSlider.value);
+          updateSimulatedVehicles(simCurrentMin);
+        });
+      }
+
+      document.querySelectorAll(".sim-preset").forEach(btn => {
+        btn.addEventListener("click", () => {
+          simCurrentMin = parseFloat(btn.getAttribute("data-min"));
+          if (simSlider) simSlider.value = simCurrentMin;
+          updateSimulatedVehicles(simCurrentMin);
+        });
+      });
+
+      const playBtn = document.getElementById("sim-play-btn");
+      if (playBtn && simSlider) {
+        playBtn.addEventListener("click", () => {
+          simPlaying = !simPlaying;
+          playBtn.textContent = simPlaying ? "⏸ Pause" : "▶ Simuler";
+          if (simPlaying) {
+            simCurrentMin = parseFloat(simSlider.value);
+            let lastTs = performance.now();
+            const step = (ts) => {
+              if (!simPlaying) return;
+              const dtSec = Math.min(0.25, (ts - lastTs) / 1000);
+              lastTs = ts;
+              const speed = parseFloat(document.getElementById("sim-speed")?.value || "25");
+              simCurrentMin += dtSec * speed;
+              if (simCurrentMin >= 1440) simCurrentMin = 0;
+              simSlider.value = simCurrentMin;
+              updateSimulatedVehicles(simCurrentMin);
+              simTimer = requestAnimationFrame(step);
+            };
+            simTimer = requestAnimationFrame(step);
+          } else if (simTimer) {
+            cancelAnimationFrame(simTimer);
+          }
+        });
+      }
+
+      const transitGroups = [
+        ["l-transit-rail", ["transit-rail-line"]],
+        ["l-transit-bus", ["transit-bus-line"]],
+        ["l-transit-school", ["transit-school-line"]],
+        ["l-transit-shuttle", ["transit-shuttle-line"]],
+        ["l-transit-stops", ["transit-stops-circle", "transit-stops-label"]],
+        ["l-transit-all-bullets", ["transit-all-bullets-layer"]],
+        ["l-transit-iso", ["transit-iso-fill", "transit-iso-line"]]
+      ];
+      transitGroups.forEach(([cbId, lids]) => {
+        const cb = document.getElementById(cbId);
+        if (!cb) return;
+        cb.addEventListener("change", () => {
+          lids.forEach(id => {
+            if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", cb.checked ? "visible" : "none");
+          });
+          const anyTransit = transitGroups.some(([id]) => document.getElementById(id)?.checked);
+          const tLeg = document.getElementById("transit-legend");
+          if (tLeg) tLeg.style.display = anyTransit ? "block" : "none";
+        });
+      });
+    }
+
+    // Bind checkboxes cleanly
+    const toggleMap = [
+      ["l-shadow-relief", "relief-shadow-layer"],
+      ["l-solar-roofs", "solar-roofs-3d"],
+      ["l-solar-ground", "solar-ground-fill"]
+    ];
+    toggleMap.forEach(([cbId, layerId]) => {
+      const cb = document.getElementById(cbId);
+      if (!cb) return;
+      cb.addEventListener("change", () => {
+        if (map.getLayer(layerId)) {
+          map.setLayoutProperty(layerId, "visibility", cb.checked ? "visible" : "none");
+        }
+        // Automatically open the solar slider panel when relief shadows are enabled
+        if (cbId === "l-shadow-relief" && cb.checked) {
+          const sp = document.getElementById("solar-panel");
+          if (sp) sp.style.display = "block";
+        }
+        const showLeg = document.getElementById("l-solar-roofs").checked || document.getElementById("l-solar-ground").checked;
+        const leg = document.getElementById("solar-legend");
+        if (leg) leg.style.display = showLeg ? "block" : "none";
+      });
+    });
+  }
+
+  function updateSunLighting() {
+    const doy = parseInt(document.getElementById("sun-day").value, 10);
+    const hour = parseFloat(document.getElementById("sun-hour").value);
+    document.getElementById("sun-date-label").textContent = dayToDateStr(doy);
+    document.getElementById("sun-time-label").textContent = hourToStr(hour);
+    syncReliefShadowOverlay(doy, hour);
+
+    const { altDeg, azDeg } = computeSun(doy, hour);
+    document.getElementById("sun-elev-readout").textContent =
+      altDeg > 0 ? ("Hauteur " + Math.round(altDeg) + "°") : "Nuit";
+
+    if (typeof map === "undefined" || !map || !map.isStyleLoaded()) return;
+
+    // MapLibre polar angle: 0 = zenith, 90 = horizon
+    const polar = Math.max(5, Math.min(88, 90 - altDeg));
+    let color = "#ffffff";
+    let intensity = 0.65;
+
+    if (altDeg <= 0) {
+      color = "#64748b";
+      intensity = 0.18;
+    } else if (altDeg < 14) {
+      color = "#fdba74"; // Warm golden-hour tint
+      intensity = 0.45;
+    } else {
+      color = "#fffbeb";
+      intensity = Math.min(0.85, 0.45 + (altDeg / 90) * 0.45);
+    }
+
+    map.setLight({
+      anchor: "map",
+      position: [1.5, azDeg, polar],
+      color: color,
+      intensity: intensity
+    });
+
+    if (map.getLayer("hillshade") || map.getStyle().layers.some(l => l.type === "hillshade")) {
+      map.getStyle().layers.filter(l => l.type === "hillshade").forEach(l => {
+        map.setPaintProperty(l.id, "hillshade-illumination-direction", azDeg);
+        map.setPaintProperty(l.id, "hillshade-illumination-anchor", "map");
+      });
+    }
+  }
+
+  window.setSolarPreset = function(doy, hour) {
+    document.getElementById("sun-day").value = doy;
+    document.getElementById("sun-hour").value = hour;
+    updateSunLighting();
+  };
+
+  document.getElementById("sun-day").addEventListener("input", updateSunLighting);
+  document.getElementById("sun-hour").addEventListener("input", updateSunLighting);
+
+  // Sync once map finishes loading without touching existing listeners
+  const waitMap = setInterval(() => {
+    if (typeof map !== "undefined" && map && map.isStyleLoaded()) {
+      clearInterval(waitMap);
+      initSolarOverlays().then(() => updateSunLighting());
+    }
+  }, 400);
+})();
+</script><button id="sim-dock-toggle" style="position:fixed;bottom:14px;right:14px;z-index:1300;background:rgba(15,23,42,0.94);color:#f8fafc;border:1px solid #475569;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.5);">⏱️ Simulation 24h ▾</button>
+
+<script>
+      (function() {
+        const btn = document.getElementById("sim-dock-toggle");
+        const dock = document.getElementById("bus-sim-bar");
+        const solarPanel = document.getElementById("solar-panel");
+        if (btn && dock) {
+          btn.addEventListener("click", () => {
+            const isHidden = dock.style.display === "none";
+            dock.style.display = isHidden ? "block" : "none";
+            btn.textContent = isHidden ? "⏱️ Simulation 24h ▾" : "⏱️ Simulation 24h ▸";
+            if (isHidden && solarPanel) solarPanel.style.display = "none";
+          });
+        }
+      })();
+    </script>
+</body>
+</html>
